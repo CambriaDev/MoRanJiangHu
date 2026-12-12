@@ -70,6 +70,14 @@ export type 变量模型校准参数 = {
     onStreamDelta?: (delta: string, accumulated: string) => void;
     /** 省次数模式：复用主剧情请求里已经带回的本阶段原始输出。 */
     prefetchedRawText?: string;
+    /**
+     * 省次数预取的首轮配对：主剧情实际发送的消息与完整回答（含分节之外的正文）。
+     * 仅真正消费预取的那一批补写时使用；全量重 Roll 改走冻结的独立变量请求，不得复用本配对。
+     */
+    prefetchedFirstRound?: {
+        messages: readonly { readonly role: string; readonly content: string }[];
+        rawText: string;
+    };
 };
 
 type 变量模型依赖 = {
@@ -851,7 +859,8 @@ export const 执行变量模型校准工作流 = async (
 
     const 校验并规整变量结果 = async (
         result: Awaited<ReturnType<typeof 请求变量模型>>,
-        openingRepair = initialOpeningRepair
+        openingRepair = initialOpeningRepair,
+        使用预取结果 = false
     ): Promise<变量模型校准结果> => {
         openingRepair?.assertCurrent();
         params.signal?.throwIfAborted();
@@ -960,10 +969,15 @@ export const 执行变量模型校准工作流 = async (
             const targets = [...issues].sort(([left], [right]) => left - right).map(([index, findings]) => createOpeningVariableRepairTarget({
                 entry: allEntries[index], issues: findings, baseState: params.baseState, storyCommands: baseCommands, accepted
             }));
+            // 预取批次的首轮是主剧情请求+完整回答：独立变量请求从未发送、变量分节也只是回答的一部分，
+            // 用它们配对会丢掉省次数协议、主剧情专属背景与分节外正文。独立批次（含全量重 Roll）仍用冻结请求配对。
+            const 预取首轮 = 使用预取结果 && params.prefetchedFirstRound?.messages.length && params.prefetchedFirstRound.rawText.trim()
+                ? params.prefetchedFirstRound : undefined;
             const runRepair = 创建开局变量补写执行器({
                 targets, accepted, response: params.parsedResponse, baseState: params.baseState,
-                firstText: result.rawText, prefix: result.openingRequest?.prefix,
-                initialMessages: result.openingRequest?.messages ?? preparedOpeningRequest?.messages ?? [],
+                firstText: 预取首轮?.rawText ?? result.rawText,
+                prefix: 预取首轮 ? undefined : result.openingRequest?.prefix,
+                initialMessages: 预取首轮?.messages ?? result.openingRequest?.messages ?? preparedOpeningRequest?.messages ?? [],
                 api: variableApi, signal: params.signal,
                 timeoutMs: 获取游玩请求超时毫秒(runtimeGameConfig.游玩请求超时设置).firstResponseMs,
                 languageDirective: 获取繁体输出指令(runtimeGameConfig), control: openingRepair,
@@ -1042,7 +1056,7 @@ export const 执行变量模型校准工作流 = async (
             batchControl.assertCurrent();
             params.signal?.throwIfAborted();
             const result = await 请求变量模型('', prefetchedRawText, batchControl);
-            return 校验并规整变量结果(result, batchControl);
+            return 校验并规整变量结果(result, batchControl, typeof prefetchedRawText === 'string');
         };
         const runFullGeneration: 重新生成开局变量 = control => 执行完整批次(control);
         initialOpeningRepair.assertCurrent();

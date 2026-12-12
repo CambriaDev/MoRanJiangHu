@@ -2379,6 +2379,8 @@ export const 执行开场剧情生成工作流 = async (
                             requireActionOptionsTag: openingGameConfig.启用行动选项 !== false,
                             // 省次数模式下先剥离 <省次数附加> 块再解析主剧情，避免分节命令污染正文协议。
                             stripSingleCallSections: Boolean(开局省次数附加协议),
+                            // 变量分节可能需要定向补写：保留这次实际发送的主剧情消息作首轮配对。
+                            captureRequestMessages: 开局省次数环节.includes('variable'),
                             prefixMode: openingDeepSeekPrefixMode || openingGLMPrefixMode,
                             disableThinking: (openingGameConfig.DeepSeek策略?.开局Thinking !== true) && (openingGameConfig.GLM策略?.开局Thinking !== true),
                             stripReasoning: (openingGameConfig.DeepSeek策略?.开局Thinking !== true) && (openingGameConfig.GLM策略?.开局Thinking !== true),
@@ -2685,6 +2687,10 @@ export const 执行开场剧情生成工作流 = async (
                             parsedResponse: responseForExecution,
                             // 省次数模式：本阶段结果已随开局主剧情带回，直接解析分节，不再单独请求。
                             prefetchedRawText: 开局省次数分节.variable,
+                            // 补写首轮配对用主剧情实际请求+完整回答；缺分节降级独立请求时不传。
+                            ...(typeof 开局省次数分节.variable === 'string' && aiResult.requestMessages?.length
+                                ? { prefetchedFirstRound: { messages: aiResult.requestMessages, rawText: aiResult.rawText } }
+                                : {}),
                             baseState: {
                                 角色: commandBaseState.角色,
                                 环境: commandBaseState.环境,

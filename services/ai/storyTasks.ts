@@ -81,6 +81,8 @@ export interface StoryResponseResult {
     response: GameResponse;
     rawText: string;
     tokenUsage?: 通用Token用量;
+    /** 仅调用方要求捕获时返回：本次实际发送给模型的消息快照，不进入回合或存档。 */
+    requestMessages?: readonly Readonly<通用消息>[];
 }
 
 export interface WorldEvolutionResult {
@@ -256,6 +258,8 @@ export interface StoryRequestOptions {
     prefixMode?: boolean;
     /** 省次数模式：解析主剧情前先剥离 <省次数附加> 块，避免分节命令污染正文协议。 */
     stripSingleCallSections?: boolean;
+    /** 在结果中附带实际发送消息的冻结快照（开局省次数补写配对用）；默认不保留。 */
+    captureRequestMessages?: boolean;
 }
 
 export interface WorldStreamOptions {
@@ -2508,7 +2512,16 @@ export const generateStoryResponse = async (
             ];
         })();
 
-        const rawText = await 请求模型文本(apiConfig, withNaturalProse(messagesWithRuntimeRequirements), {
+        // 捕获点在文风/字数注入与消息链规范化之后，与真正发出的请求一致；
+        // 正文格式修复只改回答文本，首轮配对仍是这次主剧情请求。
+        const 实际请求消息 = withNaturalProse(messagesWithRuntimeRequirements);
+        const requestMessages = requestOptions?.captureRequestMessages
+            ? 冻结变量请求数据(实际请求消息.map(message => ({ ...message })))
+            : undefined;
+        const 附加请求快照 = (result: StoryResponseResult): StoryResponseResult => (
+            requestMessages ? { ...result, requestMessages } : result
+        );
+        const rawText = await 请求模型文本(apiConfig, 实际请求消息, {
             temperature: 0.7,
             signal,
             streamOptions: 带结束回调的流式选项,
@@ -2519,7 +2532,7 @@ export const generateStoryResponse = async (
             prefixMode: requestOptions?.prefixMode
         });
         try {
-            return 解析主剧情故事响应(rawText);
+            return 附加请求快照(解析主剧情故事响应(rawText));
         } catch (error: any) {
             流式意外终止则抛出(error);
             if (requestOptions?.validateDialogueFormat === true && error?.name === 'StoryResponseParseError') {
@@ -2534,12 +2547,12 @@ export const generateStoryResponse = async (
                     : rawText;
                 if (是否正文对白格式错误(error)) {
                     try {
-                        return 恢复附加分节(await 修复故事响应正文对白格式(修复用文本, error?.parseDetail || error?.message || '正文对白格式不合规', apiConfig, signal, requestOptions));
+                        return 附加请求快照(恢复附加分节(await 修复故事响应正文对白格式(修复用文本, error?.parseDetail || error?.message || '正文对白格式不合规', apiConfig, signal, requestOptions)));
                     } catch {
-                        return 恢复附加分节(await 修复故事响应协议(修复用文本, error?.parseDetail || error?.message || '正文对白格式不合规', apiConfig, signal, requestOptions));
+                        return 附加请求快照(恢复附加分节(await 修复故事响应协议(修复用文本, error?.parseDetail || error?.message || '正文对白格式不合规', apiConfig, signal, requestOptions)));
                     }
                 }
-                return 恢复附加分节(await 修复故事响应协议(修复用文本, error?.parseDetail || error?.message || '正文对白格式不合规', apiConfig, signal, requestOptions));
+                return 附加请求快照(恢复附加分节(await 修复故事响应协议(修复用文本, error?.parseDetail || error?.message || '正文对白格式不合规', apiConfig, signal, requestOptions)));
             }
             throw error;
         }
@@ -2612,7 +2625,14 @@ export const generateStoryResponse = async (
         合并同角色: false
     });
 
-    const rawText = await 请求模型文本(apiConfig, withNaturalProse(normalizedApiMessages), {
+    const 实际请求消息 = withNaturalProse(normalizedApiMessages);
+    const requestMessages = requestOptions?.captureRequestMessages
+        ? 冻结变量请求数据(实际请求消息.map(message => ({ ...message })))
+        : undefined;
+    const 附加请求快照 = (result: StoryResponseResult): StoryResponseResult => (
+        requestMessages ? { ...result, requestMessages } : result
+    );
+    const rawText = await 请求模型文本(apiConfig, 实际请求消息, {
         temperature: 0.7,
         signal,
         streamOptions: 带结束回调的流式选项,
@@ -2624,18 +2644,18 @@ export const generateStoryResponse = async (
     });
 
     try {
-        return 解析主剧情故事响应(rawText);
+        return 附加请求快照(解析主剧情故事响应(rawText));
     } catch (error: any) {
         流式意外终止则抛出(error);
         if (requestOptions?.validateDialogueFormat === true && error?.name === 'StoryResponseParseError') {
             if (是否正文对白格式错误(error)) {
                 try {
-                    return await 修复故事响应正文对白格式(rawText, error?.parseDetail || error?.message || '正文对白格式不合规', apiConfig, signal, requestOptions);
+                    return 附加请求快照(await 修复故事响应正文对白格式(rawText, error?.parseDetail || error?.message || '正文对白格式不合规', apiConfig, signal, requestOptions));
                 } catch {
-                    return 修复故事响应协议(rawText, error?.parseDetail || error?.message || '正文对白格式不合规', apiConfig, signal, requestOptions);
+                    return 附加请求快照(await 修复故事响应协议(rawText, error?.parseDetail || error?.message || '正文对白格式不合规', apiConfig, signal, requestOptions));
                 }
             }
-            return 修复故事响应协议(rawText, error?.parseDetail || error?.message || '正文对白格式不合规', apiConfig, signal, requestOptions);
+            return 附加请求快照(await 修复故事响应协议(rawText, error?.parseDetail || error?.message || '正文对白格式不合规', apiConfig, signal, requestOptions));
         }
         throw error;
     }

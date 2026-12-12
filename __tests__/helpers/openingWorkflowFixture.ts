@@ -108,8 +108,10 @@ export const createOpeningRig = (options: {
     const prefetchedSections = [options.prefetched ? `<变量校准>${options.prefetched}</变量校准>` : '',
         options.prefetchedPolish ? `<润色正文>${options.prefetchedPolish}</润色正文>` : '',
         options.prefetchedMap ? `<地图更新>${options.prefetchedMap}</地图更新>` : ''].filter(Boolean).join('\n');
-    const story = vi.spyOn(textAI, 'generateStoryResponse').mockResolvedValue({ response: openingResponse(), rawText: prefetchedSections
-        ? `${openingBody}\n<省次数附加>${prefetchedSections}</省次数附加>` : openingBody } as any);
+    // 与服务层契约一致：要求捕获时回传实际请求消息（夹具以 orderedMessages 代替服务层注入后的消息链）。
+    const story = vi.spyOn(textAI, 'generateStoryResponse').mockImplementation(async (...args: any[]) => ({ response: openingResponse(), rawText: prefetchedSections
+        ? `${openingBody}\n<省次数附加>${prefetchedSections}</省次数附加>` : openingBody,
+        ...(args[7]?.captureRequestMessages ? { requestMessages: args[7].orderedMessages } : {}) } as any));
     const mapUpdate = vi.spyOn(map, '生成地图更新').mockResolvedValue({ ok: true, phase: 'done', commands: [], rawText: '', statusText: '已更新' } as any);
     openingControllers.push(deps.abortControllerRef);
     return { context, deps, store, api, requests, decisions, render, direct, story, mapUpdate,
