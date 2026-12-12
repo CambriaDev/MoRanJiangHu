@@ -13,7 +13,7 @@ const isBareJsonReply = (text: string): boolean => {
     for (let match = leadingIgnoredBlock.exec(start); match; match = leadingIgnoredBlock.exec(start)) {
         start = start.slice(match[0].length);
     }
-    start = start.replace(/^```(?:json|text|plaintext)?[^\S\r\n]*\r?\n\s*/iu, '');
+    start = start.replace(/^```(?:json|text|plaintext|markdown)?[^\S\r\n]*\r?\n\s*/iu, '');
     return /^[{\[]/u.test(start) && !/^\[#?\d+\]\s*\S/u.test(start);
 };
 
@@ -30,7 +30,7 @@ export const stripVariableOuterHtmlComments = (rawText: string): string => {
         if (token[5] && !insideCommand) {
             const precedingLine = source.slice(Math.max(source.lastIndexOf('\n', token.index - 1), source.lastIndexOf('\r', token.index - 1)) + 1, token.index);
             // 无标签单行命令的 value 也可能合法包含 HTML 文字，保留该行原文供现有解析器处理。
-            if (/^\s*(?:\[#?\d+\]\s*)?(?:set|add|sub|push|delete)\s+[^\s=：:]+\s*[=＝：:]/iu.test(precedingLine)) continue;
+            if (/^\s*(?:\[#?\d+\]\s*|\d+\s*[.、)]\s*)?(?:set|add|sub|push|delete)\s+[^\s=：:]+\s*[=＝：:]/iu.test(precedingLine)) continue;
             parts.push(source.slice(offset, token.index), '\n');
             offset = token.index + token[0].length;
         } else if (token[3] === '命令' && token[4]) {

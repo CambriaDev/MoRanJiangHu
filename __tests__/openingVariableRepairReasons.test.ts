@@ -181,7 +181,10 @@ describe('开局补写执行器弹窗原因与对应响应日志', () => {
         await expect(rig.run()).rejects.toThrow(/安全校验诊断未能定位/);
         expect(记录变量校验失败).toHaveBeenCalledTimes(1); vi.mocked(记录变量校验失败).mockClear();
         rig.merge.mockImplementationOnce(() => { throw new Error(marker); });
-        try { await rig.run(); } catch (error) { expect((error as Error).message).not.toContain(marker); expect((error as Error).message).toMatch(/无法定位|未提供可定位/); }
+        const failure = await rig.run().then(() => null, (error: unknown) => error as Error);
+        expect(failure).toBeInstanceOf(Error);
+        expect(failure!.message).toMatch(/无法定位|未提供可定位/);
+        expect(failure!.message).not.toContain(marker);
         expect(记录变量校验失败).toHaveBeenCalledTimes(1);
     });
     it('首组通过、末组协议失败后重试仅请求末组，缓存语义和日志次数不变', async () => {

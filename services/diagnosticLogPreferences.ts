@@ -21,6 +21,9 @@ export const getVariableValidationLoggingEnabled = (): boolean => (
     sessionOverride ?? (readPreferences().variableValidationLoggingEnabled === true)
 );
 
+/** 保存失败仅驻留会话时为 true，日志页重新挂载也能恢复降级提示。 */
+export const isVariableValidationLoggingSessionOnly = (): boolean => sessionOverride !== undefined;
+
 const emitPreferences = () => {
     for (const listener of listeners) {
         try { listener(); } catch { /* 偏好通知不得打断日志/应用流程。 */ }
@@ -34,6 +37,7 @@ export const setVariableValidationLoggingEnabled = (enabled: boolean): boolean =
         ...readPreferences(), variableValidationLoggingEnabled: value
     }));
     sessionOverride = saved ? undefined : value;
+    ensureStorageListener();
     emitPreferences();
     return saved;
 };
@@ -44,12 +48,17 @@ const handleStorage = (event: StorageEvent) => {
     emitPreferences();
 };
 
+let storageListenerInstalled = false;
+// sessionOverride 存在期间必须持续监听其他标签页的关闭/修改，不能随日志页关闭而停止失效。
+const ensureStorageListener = () => {
+    if (storageListenerInstalled || typeof window === 'undefined') return;
+    storageListenerInstalled = true;
+    window.addEventListener('storage', handleStorage);
+};
+
 /** 共用设置界面订阅本页保存与其他标签页的偏好变化。 */
 export const subscribeDiagnosticLogPreferences = (listener: () => void): (() => void) => {
-    if (listeners.size === 0 && typeof window !== 'undefined') window.addEventListener('storage', handleStorage);
+    ensureStorageListener();
     listeners.add(listener);
-    return () => {
-        listeners.delete(listener);
-        if (listeners.size === 0 && typeof window !== 'undefined') window.removeEventListener('storage', handleStorage);
-    };
+    return () => { listeners.delete(listener); };
 };

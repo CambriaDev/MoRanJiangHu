@@ -161,8 +161,10 @@ const 识别补写请求拒绝 = (error: unknown): 'size' | 'role' | undefined =
     if (info?.status === 413) return 'size';
     if (info?.status !== undefined && info.status !== 400 && info.status !== 422) return undefined;
     const details = [info?.code, info?.message, info?.detail].filter(value => typeof value === 'string').join(' ');
-    if (/\bcontext_length_exceeded\b|(?:context length|context window|input tokens).{0,80}(?:exceed|limit|too long)|(?:messages?|input).{0,30}(?:too (?:long|large))|上下文.{0,20}(?:超限|过长|超出)|请求体.{0,20}(?:超出|过大|超过)/i.test(details)) return 'size';
+    // 明确的角色顺序错误优先：附带的容量说明（如 context window limit is 8192）不能把它误判为超限，
+    // 否则单条批次既不能缩小也不会切换独立封装，重试仍发送被拒绝的续接。
     if (/(?:unsupported|invalid|alternate|alternat(?:ion|ing)).{0,40}(?:role|message order)|(?:roles?|messages?).{0,80}(?:must alternate|alternation|consecutive assistant|must (?:follow|be followed by).{0,30}(?:user|assistant))|consecutive (?:user|assistant|model).{0,30}(?:roles?|messages?|turns?)/i.test(details)) return 'role';
+    if (/\bcontext_length_exceeded\b|(?:context length|context window|input tokens).{0,80}(?:exceed|limit|too long)|(?:messages?|input).{0,30}(?:too (?:long|large))|上下文.{0,20}(?:超限|过长|超出)|请求体.{0,20}(?:超出|过大|超过)/i.test(details)) return 'size';
     return undefined;
 };
 

@@ -7,7 +7,7 @@ import {
     type DiagnosticLogLevel
 } from '../../../services/diagnosticLog';
 import { getDiagnosticReportQuota, submitDiagnosticReport } from '../../../services/diagnosticReport';
-import { getVariableValidationLoggingEnabled, setVariableValidationLoggingEnabled, subscribeDiagnosticLogPreferences } from '../../../services/diagnosticLogPreferences';
+import { getVariableValidationLoggingEnabled, isVariableValidationLoggingSessionOnly, setVariableValidationLoggingEnabled, subscribeDiagnosticLogPreferences } from '../../../services/diagnosticLogPreferences';
 import ToggleSwitch from '../../ui/ToggleSwitch';
 
 const preferenceStyles = `
@@ -68,11 +68,11 @@ const LogViewer: React.FC = () => {
     const [reportMessage, setReportMessage] = useState('');
     const [quota, setQuota] = useState(() => getDiagnosticReportQuota());
     const [variableValidationLogging, setVariableValidationLogging] = useState(getVariableValidationLoggingEnabled);
-    const [preferenceWarning, setPreferenceWarning] = useState('');
+    const [preferenceWarning, setPreferenceWarning] = useState(() => isVariableValidationLoggingSessionOnly() ? '本地存储不可用，当前选择仅在本次会话生效。' : '');
     const preferenceLabelId = useId(), preferenceDescriptionId = useId();
 
     useEffect(() => subscribeDiagnosticLogs(() => setLogs(getDiagnosticLogs())), []);
-    useEffect(() => subscribeDiagnosticLogPreferences(() => setVariableValidationLogging(getVariableValidationLoggingEnabled())), []);
+    useEffect(() => subscribeDiagnosticLogPreferences(() => { setVariableValidationLogging(getVariableValidationLoggingEnabled()); setPreferenceWarning(isVariableValidationLoggingSessionOnly() ? '本地存储不可用，当前选择仅在本次会话生效。' : ''); }), []);
 
     const handleVariableValidationLoggingChange = (enabled: boolean) => {
         const saved = setVariableValidationLoggingEnabled(enabled);

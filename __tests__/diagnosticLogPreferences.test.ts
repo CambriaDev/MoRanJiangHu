@@ -60,7 +60,7 @@ describe('运行日志的变量校验详情偏好', () => {
         setVariableValidationLoggingEnabled(false);
         expect(update).toHaveBeenCalledTimes(1);
     });
-    it('其他标签页的相同偏好更新和清空会通知，其他键不通知并清理监听', () => {
+    it('其他标签页的相同偏好更新和清空会通知，其他键不通知；监听不随订阅关闭而移除', () => {
         const remove = vi.spyOn(window, 'removeEventListener');
         const update = vi.fn(); const unsubscribe = subscribeDiagnosticLogPreferences(update);
         window.dispatchEvent(new StorageEvent('storage', { key: 'different' }));
@@ -72,6 +72,6 @@ describe('运行日志的变量校验详情偏好', () => {
         localStorage.clear(); window.dispatchEvent(new StorageEvent('storage', { key: null }));
         expect(update).toHaveBeenCalledTimes(2);
         expect(getVariableValidationLoggingEnabled()).toBe(false);
-        unsubscribe(); expect(remove).toHaveBeenCalledWith('storage', expect.any(Function));
+        unsubscribe(); expect(remove).not.toHaveBeenCalledWith('storage', expect.any(Function));
     });
 });
